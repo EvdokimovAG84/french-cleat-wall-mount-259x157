@@ -1,4 +1,4 @@
-"""Geometric, clearance, insertion-sweep, and strength verification for French Cleat Wall Mount 259x157 (v2.0.0)."""
+"""Geometric, clearance, insertion-sweep, magnet pocket, and strength verification for French Cleat Wall Mount 259x157 (v2.1.0)."""
 
 from __future__ import annotations
 
@@ -70,6 +70,23 @@ def main() -> None:
             if dev.common(probe).Volume > 1e-3:
                 errors.append(f"M4 hole blocked at ({bx}, {bz})")
     print("M4_HOLE_PATTERN (259.0 x 157.0 mm, Ø4.5 clear): PASS")
+
+    # 5b. Neodymium magnet pocket geometry & backing wall thickness check (Ø12x3mm at MAGNET_POS)
+    for mx, mz in gm.MAGNET_POS:
+        w_air = Part.makeCylinder(5.9, gm.MAGNET_DEPTH - 0.1, App.Vector(mx, gm.WALL_RIB_Y - gm.MAGNET_DEPTH + 0.05, mz), App.Vector(0, 1, 0))
+        w_back = Part.makeCylinder(5.9, 3.0, App.Vector(mx, 0.1, mz), App.Vector(0, 1, 0))
+        if wall.common(w_air).Volume > 1e-2:
+            errors.append(f"wall_plate magnet pocket blocked at ({mx}, {mz})")
+        if wall.common(w_back).Volume < w_back.Volume * 0.95:
+            errors.append(f"wall_plate magnet pocket backing < 3.0 mm at ({mx}, {mz})")
+
+        d_air = Part.makeCylinder(5.9, gm.MAGNET_DEPTH - 0.1, App.Vector(mx, gm.DEV_CLEAT_Y_IN + 0.05, mz), App.Vector(0, 1, 0))
+        d_back = Part.makeCylinder(5.9, 6.0, App.Vector(mx, gm.DEV_CLEAT_Y_IN + gm.MAGNET_DEPTH + 0.2, mz), App.Vector(0, 1, 0))
+        if dev.common(d_air).Volume > 1e-2:
+            errors.append(f"device_plate magnet pocket blocked at ({mx}, {mz})")
+        if dev.common(d_back).Volume < d_back.Volume * 0.95:
+            errors.append(f"device_plate magnet pocket backing < 6.0 mm at ({mx}, {mz})")
+    print(f"MAGNET_POCKETS ({len(gm.MAGNET_POS)}x pairs Ø{gm.MAGNET_DIA:.1f}x{gm.MAGNET_DEPTH:.1f}mm): PASS")
 
     # 6. Check print-bed flatness (solid base on Z=0..1mm)
     wall_p = gm.orient_for_print(wall, "wall_plate")

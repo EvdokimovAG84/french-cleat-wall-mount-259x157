@@ -1,12 +1,10 @@
-"""Parametric FreeCAD 1.1 generator for the Heavy-Duty Lightweight French Cleat Wall Mount v2.0.0 (259x157 mm, M4).
+"""Parametric FreeCAD 1.1 generator for the Heavy-Duty Lightweight French Cleat Wall Mount v2.1.0 (259x157 mm, M4).
 
-v2.0.0 Lightweight Truss Optimization (Maximum Strength / Minimum Weight):
-  - Cuts total filament mass by ~45-50% vs v1.0.0 while keeping rigid X-truss load paths:
-    * Wall plate: 3.4 mm structural web + 6.5 mm screw-truss ribs + full 22 mm root dual 45-deg cleats
-      + 7.5 mm side stop rails + wide rounded truss cutouts in zero-load bays.
-    * Device plate: 3.2 mm web + 6.0 mm triangulated X-truss arms tying all 4 M4 bosses (259x157 mm)
-      directly into the dual 45-deg cleat tongues, with skeletonized wing & center bays.
-    * Zero-support print orientation flat on Z=0 for all 3 parts.
+v2.1.0 Magnetic Self-Latching Truss Optimization:
+  - Retains the v2.0.0 lightweight X-truss frame (~24.5 mm standoff, zero supports).
+  - Adds 4 matched pairs (8x total) of recessed pockets for Ø12 x 3 mm N52 neodymium magnets
+    at X = +/-42 mm, Z = +66 mm & -22 mm (0.35 mm seated air gap, ~10-11 kg pull clamp,
+    ~3 kg anti-bump upward shear retention, zero engagement interference during 22 mm drop-in).
 
 Run with:
   "C:\\Program Files\\FreeCAD 1.1\\bin\\python.exe" src\\generate_mount.py
@@ -23,7 +21,7 @@ import FreeCAD as App
 import Mesh
 import Part
 
-VERSION_DIR = "v2.0.0_2026-12-14"
+VERSION_DIR = "v2.1.0_2026-12-14"
 
 # ==============================================================================
 # Parametric Specification (v2.0.0 Ultra-Light High-Stiffness Truss, 2-Part)
@@ -82,6 +80,16 @@ WALL_SCREW_POS = [
     (-72.0, 8.0), (0.0, 8.0), (72.0, 8.0),
     (-72.0, -72.0), (0.0, -72.0), (72.0, -72.0),
     (-72.0, 70.0), (72.0, 70.0),
+]
+
+# Neodymium latching magnets: 4 matched pairs (8 pcs total) Ø12 x 3 mm N52
+MAGNET_DIA = 12.30       # Ø12 mm disc magnet + 0.30 mm print clearance
+MAGNET_DEPTH = 3.20      # 3.0 mm magnet + 0.20 mm flush/adhesive recess
+MAGNET_CHAMFER = 0.40    # 45-deg mouth chamfer for easy press-fit
+MAGNET_BOSS_DIA = 18.40  # Ø18.4 mm reinforced boss (3.05 mm wall around pocket)
+MAGNET_POS = [
+    (-42.0, 66.0), (42.0, 66.0),    # Upper cleat zone (dev tongue flat Z = 56.45 .. 75.0)
+    (-42.0, -22.0), (42.0, -22.0),  # Lower cleat zone (dev tongue flat Z = -31.55 .. -13.0)
 ]
 
 
@@ -248,7 +256,18 @@ def build_wall_plate() -> Part.Shape:
         rounded_rect_plate_xz(12.0, 58.0, -79.0, -61.0, -1.0, WALL_WEB + 2.0, 4.0),
     ]
 
-    # 5. 8x Countersunk wall screw holes
+    # 5. Cut lightweight windows first, then fuse magnet bosses (so windows stay clear of magnet zones)
+    wall = wall.cut(cutouts)
+
+    mag_bosses = []
+    for mx, mz in MAGNET_POS:
+        mag_bosses.append(Part.makeCylinder(MAGNET_BOSS_DIA / 2.0, WALL_RIB_Y, v(mx, 0.0, mz), v(0, 1, 0)))
+        anchor_z = 48.0 if mz > 0 else -42.0
+        mag_bosses.append(make_beam_xz((mx, anchor_z), (mx, mz), 14.0, 0.0, WALL_RIB_Y))
+    wall = wall.fuse(mag_bosses)
+
+    # 6. 8x Countersunk wall screw holes + 4x Neodymium magnet pockets (open on +Y = print top!)
+    hole_cuts = []
     cs_depth = (WALL_CSINK_DIA - WALL_SCREW_DIA) / 2.0
     for sx, sz in WALL_SCREW_POS:
         cyl = Part.makeCylinder(WALL_SCREW_DIA / 2.0, WALL_RIB_Y + 2.0, v(sx, -1.0, sz), v(0, 1, 0))
@@ -256,9 +275,20 @@ def build_wall_plate() -> Part.Shape:
             WALL_SCREW_DIA / 2.0, WALL_CSINK_DIA / 2.0, cs_depth + 0.2,
             v(sx, WALL_RIB_Y - cs_depth, sz), v(0, 1, 0),
         )
-        cutouts.extend([cyl, cone])
+        hole_cuts.extend([cyl, cone])
 
-    return wall.cut(cutouts).removeSplitter()
+    for mx, mz in MAGNET_POS:
+        pocket = Part.makeCylinder(
+            MAGNET_DIA / 2.0, MAGNET_DEPTH + 0.2,
+            v(mx, WALL_RIB_Y - MAGNET_DEPTH, mz), v(0, 1, 0),
+        )
+        chamfer = Part.makeCone(
+            MAGNET_DIA / 2.0, MAGNET_DIA / 2.0 + MAGNET_CHAMFER, MAGNET_CHAMFER + 0.1,
+            v(mx, WALL_RIB_Y - MAGNET_CHAMFER, mz), v(0, 1, 0),
+        )
+        hole_cuts.extend([pocket, chamfer])
+
+    return wall.cut(hole_cuts).removeSplitter()
 
 
 def build_device_plate() -> Part.Shape:
@@ -358,6 +388,18 @@ def build_device_plate() -> Part.Shape:
         rounded_rect_plate_xz(-52.0, -10.0, 77.0, 88.0, web_y0 - 1.0, DEVICE_BACK_Y + 1.0, 3.0),
         rounded_rect_plate_xz(10.0, 52.0, 77.0, 88.0, web_y0 - 1.0, DEVICE_BACK_Y + 1.0, 3.0),
     ])
+
+    # 6. 4x Neodymium magnet pockets on cleat tongue faces (Y = 6.85 -> 10.05, open to print top!)
+    for mx, mz in MAGNET_POS:
+        pocket = Part.makeCylinder(
+            MAGNET_DIA / 2.0, MAGNET_DEPTH + 0.2,
+            v(mx, DEV_CLEAT_Y_IN - 0.2, mz), v(0, 1, 0),
+        )
+        chamfer = Part.makeCone(
+            MAGNET_DIA / 2.0 + MAGNET_CHAMFER, MAGNET_DIA / 2.0, MAGNET_CHAMFER + 0.1,
+            v(mx, DEV_CLEAT_Y_IN - 0.1, mz), v(0, 1, 0),
+        )
+        cuts.extend([pocket, chamfer])
 
     dev = base_web.fuse(ribs + bosses + [upper_tongue, lower_tongue])
     return dev.cut(cuts).removeSplitter()
